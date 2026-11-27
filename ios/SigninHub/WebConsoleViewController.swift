@@ -28,6 +28,17 @@ final class WebConsoleViewController: UIViewController {
         WebConsoleViewController()
     }
 
+    /// 判断 /api/ping 的响应体里是否含 "ok"。
+    ///
+    /// 不能用 `Data.contains(_:)` —— 那是 iOS 16 才有的 API，
+    /// 而本工程的部署目标是 15.0，直接用它会在编译期报：
+    ///   error: 'contains' is only available in iOS 16.0 or newer
+    /// `range(of:)` 在更早的系统上就有，行为等价。
+    static func payloadHasOK(_ data: Data?) -> Bool {
+        guard let data else { return false }
+        return data.range(of: Data("ok".utf8)) != nil
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1.0)
@@ -119,7 +130,7 @@ final class WebConsoleViewController: UIViewController {
         URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
             guard let self else { return }
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
-                && (data?.contains(Data("ok".utf8)) ?? false)
+                && WebConsoleViewController.payloadHasOK(data)
             DispatchQueue.main.async {
                 if ok {
                     self.consoleReady()
@@ -162,7 +173,7 @@ final class WebConsoleViewController: UIViewController {
         URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
             guard let self else { return }
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
-                && (data?.contains(Data("ok".utf8)) ?? false)
+                && WebConsoleViewController.payloadHasOK(data)
             if !ok {
                 DispatchQueue.main.async {
                     self.didLoadConsole = false

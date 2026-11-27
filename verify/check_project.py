@@ -106,6 +106,37 @@ r.check("main.m 花括号平衡",
         mainm_src.count("{") == mainm_src.count("}"),
         f"{{={mainm_src.count('{')} }}={mainm_src.count('}')}")
 
+# ---- iOS 部署目标兼容性
+# 真实构建踩过：Data.contains(_:) 是 iOS 16+，部署目标 15.0 → 编译失败
+#   error: 'contains' is only available in iOS 16.0 or newer
+DEPLOY_TARGET = 15.0
+
+# (文件, 正则, 说明, 可用版本)
+SINCE_CHECKS = [
+    (r"data\??\.contains\(", "Data.contains", 16.0),
+    (r"\.firstRange\(of:", "Data.firstRange", 16.0),
+    (r"\bNavigationStack\b", "NavigationStack", 16.0),
+    (r"\bShareLink\b", "ShareLink", 16.0),
+    (r"\bChart\s*\(", "Swift Charts", 16.0),
+    (r"\.scrollContentBackground\(", "scrollContentBackground", 16.0),
+    (r"\bGauge\s*\(", "Gauge", 16.0),
+]
+
+for name in sorted(p.name for p in APP.glob("*.swift")):
+    src = (APP / name).read_text(encoding="utf-8")
+    # 去掉注释行再判断，避免文档字符串里的例子误报
+    code_only = "\n".join(
+        ln for ln in src.splitlines()
+        if not ln.lstrip().startswith(("//", "///", "/*", "*")))
+    for pattern, label, since in SINCE_CHECKS:
+        if re.search(pattern, code_only) and since > DEPLOY_TARGET:
+            r.check(f"{name} 未使用 iOS {since}+ 的 {label}", False,
+                    f"部署目标 {DEPLOY_TARGET}，需要 #available 包裹")
+    # isInspectable 等已知需要门控的，必须有 #available
+    if "isInspectable" in code_only:
+        r.check(f"{name} isInspectable 有 #available 门控",
+                "#available" in code_only)
+
 # ---- 7) Python 标准库与扩展模块
 if HAS_RUNTIME:
     for p in (XCFW / "lib" / PYVER / "os.py",
